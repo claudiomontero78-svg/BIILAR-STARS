@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎱 Billar Stars: Gana y Desbloquea</title>
+    <!-- API Telegram Mini Apps -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Arial', sans-serif;
+        }
+        body {
+            background-color: #121212;
+            color: #fff;
+            padding: 15px;
+            max-width: 500px;
+            margin: 0 auto;
+        }
+        /* Estilos básicos */
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            background-color: #1e3a8a;
+            padding: 12px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-weight: bold;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 25px;
+            padding: 15px;
+            background-color: #1e40af;
+            border-radius: 10px;
+        }
+        .header h1 {
+            color: #fbbf24;
+            margin-bottom: 5px;
+        }
+        .game-section, .levels-section, .rewards-section {
+            margin-bottom: 25px;
+        }
+        .level-card, .reward-card {
+            background-color: #1f2937;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+        }
+        .game-stats {
+            margin: 15px 0;
+            line-height: 1.8;
+        }
+        progress {
+            width: 100%;
+            height: 15px;
+            border-radius: 8px;
+        }
+        progress::-webkit-progress-bar {
+            background-color: #374151;
+            border-radius: 8px;
+        }
+        progress::-webkit-progress-value {
+            background-color: #fbbf24;
+            border-radius: 8px;
+        }
+        .btn {
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        .btn-primary {
+            background-color: #fbbf24;
+            color: #121212;
+        }
+        .btn-primary:hover {
+            background-color: #f59e0b;
+        }
+        .btn-secondary {
+            background-color: #3b82f6;
+            color: #fff;
+        }
+        .btn-secondary:hover {
+            background-color: #2563eb;
+        }
+        .levels-section h2, .rewards-section h2 {
+            color: #fbbf24;
+            margin-bottom: 15px;
+        }
+        .levels-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+        .level-item {
+            background-color: #374151;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            opacity: 0.6;
+        }
+        .level-item.unlocked {
+            opacity: 1;
+            border: 2px solid #fbbf24;
+        }
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        .modal.hidden {
+            display: none;
+        }
+        .modal-content {
+            background-color: #1f2937;
+            padding: 25px;
+            border-radius: 10px;
+            width: 90%;
+            max-width: 400px;
+            text-align: center;
+        }
+        .modal-content h3 {
+            color: #fbbf24;
+            margin-bottom: 15px;
+        }
+        .btn-small {
+            width: auto;
+            padding: 8px 15px;
+            font-size: 14px;
+        }
+        .redeem-options {
+            margin: 15px 0;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+    </style>
+    <script>
+        // Inicialización Telegram
+        const tg = window.Telegram.WebApp;
+        tg.ready();
+        tg.expand();
+        tg.setHeaderColor('#1e3a8a');
+        tg.setBackgroundColor('#121212');
+
+        // Datos del jugador (persistentes en localStorage)
+        let playerData = {
+            coins: 0,
+            points: 0,
+            level: 1
+        };
+
+        // Cargar datos guardados al iniciar
+        window.onload = function() {
+            loadPlayerData();
+            updateUI();
+        };
+
+        // Guardar datos en localStorage
+        function savePlayerData() {
+            localStorage.setItem('billarStarsPlayerData', JSON.stringify(playerData));
+        }
+
+        // Cargar datos desde localStorage
+        function loadPlayerData() {
+            const savedData = localStorage.getItem('billarStarsPlayerData');
+            if (savedData) {
+                playerData = JSON.parse(savedData);
+            }
+        }
+
+        // Actualizar interfaz con datos actuales
+        function updateUI() {
+            document.getElementById('coins').textContent = playerData.coins;
+            document.getElementById('points').textContent = playerData.points;
+            document.getElementById('level').textContent = playerData.level;
+            document.getElementById('redeem-coins').textContent = playerData.coins;
+
+            // Actualizar título y descripción del nivel
+            const levelTitles = [
+                "Nivel 1 - Principiante",
+                "Nivel 2 - Intermedio",
+                "Nivel 3 - Avanzado",
+                "Nivel 4 - Experto"
+            ];
+            const levelDescriptions = [
+                "Modo 8 Bolas - Gana para obtener 5 puntos y 3 monedas",
+                "Modo 9 Bolas - Gana para obtener 10 puntos y 6 monedas",
+                "Modo Snooker - Gana para obtener 15 puntos y 10 monedas",
+                "Modo Torneo - Gana para obtener 25 puntos y 15 monedas"
+            ];
+            const nextLevelRequirements = [20, 50, 100, 0]; // 0 = no hay siguiente nivel
+
+            document.getElementById('level-title').textContent = levelTitles[playerData.level - 1];
+            document.getElementById('level-desc').textContent = levelDescriptions[playerData.level - 1];
+            
+            if (playerData.level < 4) {
+                document.getElementById('next-level-requirement').textContent = `${nextLevelRequirements[playerData.level - 1]} puntos`;
+                document.getElementById('progress-bar').max = nextLevelRequirements[playerData.level - 1];
+                document.getElementById('progress-bar').value = playerData.points;
+            } else {
+                document.getElementById('next-level-requirement').textContent = "¡Nivel máximo alcanzado!";
+                document.getElementById('progress-bar').style.display = "none";
+            }
+
+            // Desbloquear niveles según puntos
+            if (playerData.points >= 20 && playerData.level === 1) {
+                unlockLevel(2);
+            }
+            if (playerData.points >= 50 && playerData.level === 2) {
+                unlockLevel(3);
+            }
+            if (playerData.points >= 100 && playerData.level === 3) {
+                unlockLevel(4);
+            }
+        }
+
+        // Función para jugar y obtener recompensas
+        function playGame() {
+            // Simular resultado aleatorio (puedes cambiarlo por lógica real de juego)
+            const won = Math.random() > 0.3; // 70% de probabilidad de ganar
+            const modalTitle = document.getElementById('modal-title');
+            const modalMessage = document.getElementById('modal-message');
+            const modalReward = document.getElementById('modal-reward');
+
+            if (won) {
+                // Recompensas según nivel
+                const rewards = [
+                    { points: 5, coins: 3 },
+                    { points: 10, coins: 6 },
+                    { points: 15, coins: 10 },
+                    { points: 25, coins: 15 }
+                ];
+                const currentReward = rewards[playerData.level - 1];
+                
+                playerData.points += currentReward.points;
+                playerData.coins += currentReward.coins;
+                
+                modalTitle.textContent = "¡Felicidades Campeón!";
+                modalMessage.textContent = "Has ganado la partida!";
+                modalReward.textContent = `+${currentReward.points} puntos • +${currentReward.coins} monedas`;
+            } else {
+                modalTitle.textContent = "¡Inténtalo de Nuevo!";
+                modalMessage.textContent = "Has perdido la partida";
+                modalReward.textContent = "0 puntos • 0 monedas";
+            }
+
+            savePlayerData();
+            document.getElementById('result-modal').classList.remove('hidden');
+        }
+
+        // Función para desbloquear nivel
+        function unlockLevel(levelNum) {
+            playerData.level = levelNum;
+            document.getElementById(`level-${levelNum}`).classList.add('unlocked');
+            document.getElementById(`level-${levelNum}`).querySelector('span').textContent = `Nivel ${levelNum}`;
+            savePlayerData();
+        }
+
+        // Mostrar opciones de canje
+        function showRedeemOptions() {
+            document.getElementById('redeem-modal').classList.remove('hidden');
+        }
+
+        // Canjear monedas por recompensas
+        function redeemCoins(cost, reward) {
+            if (playerData.coins >= cost) {
+                playerData.coins -= cost;
+                alert(`¡Has canjeado ${cost} monedas por ${reward}!`);
+                savePlayerData();
+                updateUI();
+            } else {
+                alert("No tienes suficientes monedas para este canje");
+            }
+        }
+
+        // Cerrar modales
+        function closeModal() {
+            document.getElementById('result-modal').classList.add('hidden');
+            updateUI();
+        }
+
+        function closeRedeemModal() {
+            document.getElementById('redeem-modal').classList.add('hidden');
+        }
+    </script>
+</head>
+<body>
+    <!-- Barra de estado -->
+    <div class="status-bar">
+        <div class="status-item">
+            <span>🪙 Monedas:</span>
+            <span id="coins">0</span>
+        </div>
+        <div class="status-item">
+            <span>⭐ Puntos:</span>
+            <span id="points">0</span>
+        </div>
+        <div class="status-item">
+            <span>📊 Nivel:</span>
+            <span id="level">1</span>
+        </div>
+    </div>
+
+    <!-- Título principal -->
+    <div class="header">
+        <h1>🎱 Billar Stars: Gana y Desbloquea</h1>
+        <p id="level-title">Nivel 1 - Principiante</p>
+    </div>
+
+    <!-- Sección de juego actual -->
+    <div class="game-section">
+        <div class="level-card" id="current-level-card">
+            <h2>📌 Juego Actual</h2>
+            <p id="level-desc">Modo 8 Bolas - Gana para obtener 5 puntos y 3 monedas</p>
+            <div class="game-stats">
+                <p><strong>Requisito para desbloquear siguiente nivel:</strong> <span id="next-level-requirement">20 puntos</span></p>
+                <p><strong>Progreso:</strong> <progress id="progress-bar" value="0" max="20"></progress></p>
+            </div>
+            <button class="btn btn-primary" onclick="playGame()">Jugar Ahora</button>
+        </div>
+    </div>
+
+    <!-- Sección de niveles desbloqueables -->
+    <div class="levels-section">
+        <h2>📋 Niveles Disponibles</h2>
+        <div class="levels-grid">
+            <!-- Nivel 1 -->
+            <div class="level-item unlocked">
+                <span>Nivel 1</span>
+                <p>Principiante • 8 Bolas</p>
+            </div>
+            <!-- Nivel 2 -->
+            <div class="level-item" id="level-2">
+                <span>Nivel 2 🔒</span>
+                <p>Intermedio • 9 Bolas</p>
+            </div>
+            <!-- Nivel 3 -->
+            <div class="level-item" id="level-3">
+                <span>Nivel 3 🔒</span>
+                <p>Avanzado • Snooker</p>
+            </div>
+            <!-- Nivel 4 -->
+            <div class="level-item" id="level-4">
+                <span>Nivel 4 🔒</span>
+                <p>Experto • Torneo</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sección de recompensas -->
+    <div class="rewards-section">
+        <h2>🎁 Recompensas</h2>
+        <div class="reward-card">
+            <p>Cada victoria otorga:</p>
+            <ul>
+                <li>Nivel 1: 5 puntos + 3 monedas</li>
+                <li>Nivel 2: 10 puntos + 6 monedas</li>
+                <li>Nivel 3: 15 puntos + 10 monedas</li>
+                <li>Nivel 4: 25 puntos + 15 monedas</li>
+            </ul>
+            <button class="btn btn-secondary" onclick="showRedeemOptions()">Canjear Monedas</button>
+        </div>
+    </div>
+
+    <!-- Modal de resultado del juego -->
+    <div id="result-modal" class="modal hidden">
+        <div class="modal-content">
+            <h3 id="modal-title">¡Felicidades!</h3>
+            <p id="modal-message">Has ganado el juego</p>
+            <p id="modal-reward">+5 puntos • +3 monedas</p>
+            <button class="btn btn-primary" onclick="closeModal()">Continuar</button>
+        </div>
+    </div>
+
+    <!-- Modal de canje de monedas -->
+    <div id="redeem-modal" class="modal hidden">
+        <div class="modal-content">
+            <h3>Canjear Monedas</h3>
+            <p>Monedas disponibles: <span id="redeem-coins">0</span></p>
+            <div class="redeem-options">
+                <p><button class="btn btn-small" onclick="redeemCoins(10, 'Pista Privada 1 Hora')">10 monedas → Pista Privada 1 Hora</button></p>
+                <p><button class="btn btn-small" onclick="redeemCoins(25, 'Kit de Taco Nivel 1')">25 monedas → Kit de Taco Nivel 1</button></p>
+                <p><button class="btn btn-small" onclick="redeemCoins(50, 'Inscripción Torneo Gratis')">50 monedas → Inscripción Torneo Gratis</button></p>
+            </div>
+            <button class="btn btn-secondary" onclick="closeRedeemModal()">Cerrar</button>
+        </div>
+    </div>
+</body>
+</html>
